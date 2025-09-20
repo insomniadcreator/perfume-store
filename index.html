@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>iStore - Парфюмерия</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        .page { display: none; }
+        .page.active { display: block; }
+        .nav-link.active {
+            border-bottom: 2px solid #000;
+        }
+        #new-arrivals-grid::-webkit-scrollbar {
+            display: none;
+        }
+        #new-arrivals-grid {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 font-sans">
+
+    <header class="bg-white shadow-sm sticky top-0 z-50">
+        <nav class="container mx-auto px-4 py-4 flex justify-between items-center">
+            <a href="#" onclick="showPage('catalog')" class="text-3xl font-bold font-serif">iStore</a>
+            <div class="flex items-center space-x-6">
+                <a href="#" onclick="showPage('catalog')" class="text-gray-600 hover:text-gray-900 transition-colors">
+                    Каталог
+                </a>
+                <a href="#" onclick="showPage('cart')" class="relative text-gray-600 hover:text-gray-900 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.182 1.706.707 1.706H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                    <span id="cart-count" class="absolute -top-1 -right-2 bg-red-500 text-white text-xs rounded-full h-4 w-4 flex items-center justify-center">0</span>
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container mx-auto px-4 py-12">
+
+        <div id="catalog-page" class="page active">
+            <div class="text-center mb-12">
+                <h1 class="text-4xl lg:text-5xl font-bold font-serif mb-2">Коллекция ароматов</h1>
+                <p class="text-gray-500 text-lg">Найдите свой идеальный парфюм</p>
+            </div>
+            
+            <div class="mb-16">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-3xl font-semibold">Новинки этого сезона</h2>
+                    <div class="flex space-x-2">
+                        <button id="scroll-left-btn" class="bg-white border rounded-full p-2 w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-100 transition shadow-sm">
+                            <i class="fas fa-arrow-left"></i>
+                        </button>
+                        <button id="scroll-right-btn" class="bg-white border rounded-full p-2 w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-100 transition shadow-sm">
+                            <i class="fas fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="relative">
+                    <div id="new-arrivals-grid" class="flex overflow-x-hidden scroll-smooth gap-8 pb-4">
+                    </div>
+                </div>
+            </div>
+
+            <h2 class="text-3xl font-semibold mb-6">Для мужчин</h2>
+            <div id="men-perfumes-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-12">
+            </div>
+
+            <h2 class="text-3xl font-semibold mb-6">Для женщин</h2>
+            <div id="women-perfumes-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            </div>
+        </div>
+
+        <div id="product-page" class="page" data-product-id="">
+        </div>
+
+        <div id="cart-page" class="page">
+            <h1 class="text-4xl lg:text-5xl font-bold font-serif mb-8 text-center">Корзина</h1>
+            <div id="cart-items-container" class="max-w-4xl mx-auto">
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="text-center text-gray-500 py-8 text-sm">
+        © 2024 iStore. Все права защищены.
+    </footer>
+
+<script>
+    let products = [];
+    let cart = [];
+
+    function showPage(pageId) {
+        document.querySelectorAll('.page').forEach(page => {
+            page.classList.remove('active');
+        });
+        document.getElementById(pageId + '-page').classList.add('active');
+        window.scrollTo(0, 0);
+        updateUI();
+    }
+
+    async function manageCartAPI(operation, productId, change = 0) {
+        try {
+            const response = await fetch('api.php?action=manageCart', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ operation, productId, change })
+            });
+            if (!response.ok) throw new Error('Network response was not ok');
+            cart = await response.json();
+            updateUI();
+        } catch (error) {
+            console.error('Failed to manage cart:', error);
+        }
+    }
+
+    const addToCart = (productId) => manageCartAPI('add', productId);
+    const removeFromCart = (productId) => manageCartAPI('remove', productId);
+    const updateQuantity = (productId, change) => manageCartAPI('update', productId, change);
+
+    function updateUI() {
+        updateCartCount();
+        const activePageId = document.querySelector('.page.active').id.replace('-page', '');
+        
+        switch (activePageId) {
+            case 'catalog':
+                renderCatalog();
+                break;
+            case 'product':
+                const productId = document.getElementById('product-page').dataset.productId;
+                if (productId) renderProductPage(parseInt(productId));
+                break;
+            case 'cart':
+                renderCart();
+                break;
+        }
+    }
+
+    function updateCartCount() {
+        const cartCountElement = document.getElementById('cart-count');
+        const totalItems = cart.reduce((sum, item) => sum + (item.quantity || 0), 0);
+        cartCountElement.textContent = totalItems;
+        cartCountElement.style.display = totalItems > 0 ? 'flex' : 'none';
+    }
+    
+    function createProductCardHTML(product, isCarousel = false) {
+        const cartItem = cart.find(item => item.id === product.id);
+        const buttonHTML = cartItem
+            ? `
+                <div class="flex items-center justify-between w-full">
+                    <span class="text-sm text-gray-600 font-medium">В корзине:</span>
+                    <div class="flex items-center border rounded-lg overflow-hidden">
+                        <button onclick="updateQuantity(${product.id}, -1)" class="px-3 py-1 text-gray-700 hover:bg-gray-100 transition font-bold">-</button>
+                        <span class="px-4 py-1 font-medium text-center w-12">${cartItem.quantity}</span>
+                        <button onclick="updateQuantity(${product.id}, 1)" class="px-3 py-1 text-gray-700 hover:bg-gray-100 transition font-bold">+</button>
+                    </div>
+                </div>
+            `
+            : `
+                <button onclick="addToCart(${product.id})" class="w-full bg-gray-900 text-white py-3 rounded-lg hover:bg-gray-700 transition">
+                    В корзину
+                </button>
+            `;
+
+        const cardClasses = isCarousel 
+            ? 'product-card bg-white rounded-lg shadow-sm overflow-hidden flex flex-col flex-shrink-0'
+            : 'product-card bg-white rounded-lg shadow-sm overflow-hidden flex flex-col';
+        
+        const cardStyle = isCarousel ? 'style="width: 280px;"' : '';
+
+        return `
+            <div class="${cardClasses}" ${cardStyle}>
+                <a href="#" onclick="event.preventDefault(); renderProductPage(${product.id})">
+                    <img src="${product.image}" alt="${product.name}" class="w-full h-64 object-cover">
+                </a>
+                <div class="p-6 flex flex-col flex-grow">
+                    <h3 class="text-xl font-semibold mb-1 truncate">${product.name}</h3>
+                    <p class="text-gray-500 mb-4">${product.brand}</p>
+                    <p class="text-2xl font-bold mt-auto mb-4">${product.price.toLocaleString('ru-RU')} ₽</p>
+                    <div class="h-12 flex items-center">
+                        ${buttonHTML}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+    
+    function setupCarousel() {
+        const grid = document.getElementById('new-arrivals-grid');
+        const scrollLeftBtn = document.getElementById('scroll-left-btn');
+        const scrollRightBtn = document.getElementById('scroll-right-btn');
+        
+        if (!grid || !scrollLeftBtn || !scrollRightBtn) return;
+
+        const scrollAmount = 280 + 32;
+
+        scrollLeftBtn.onclick = () => { grid.scrollLeft -= scrollAmount; };
+        scrollRightBtn.onclick = () => { grid.scrollLeft += scrollAmount; };
+    }
+
+    function renderNewArrivals() {
+        const grid = document.getElementById('new-arrivals-grid');
+        if (!grid) return;
+        
+        const newProducts = products.slice(-8).reverse();
+        grid.innerHTML = newProducts.map(p => createProductCardHTML(p, true)).join('');
+    }
+
+    function renderCatalog() {
+        renderNewArrivals();
+        setupCarousel();
+
+        const menGrid = document.getElementById('men-perfumes-grid');
+        const womenGrid = document.getElementById('women-perfumes-grid');
+
+        const menProductsHTML = products
+            .filter(p => p.gender === 'men')
+            .map(p => createProductCardHTML(p, false))
+            .join('');
+
+        const womenProductsHTML = products
+            .filter(p => p.gender === 'women')
+            .map(p => createProductCardHTML(p, false))
+            .join('');
+
+        menGrid.innerHTML = menProductsHTML;
+        womenGrid.innerHTML = womenProductsHTML;
+    }
+
+    async function renderProductPage(productId) {
+        const product = products.find(p => p.id === productId);
+        if (!product) return;
+
+        document.getElementById('product-page').dataset.productId = productId;
+        const cartItem = cart.find(item => item.id === product.id);
+        const buttonHTML = cartItem
+            ? `
+                <div class="flex items-center space-x-4">
+                    <span class="text-lg font-medium">В корзине:</span>
+                    <div class="flex items-center border rounded-lg overflow-hidden">
+                        <button onclick="updateQuantity(${product.id}, -1)" class="px-4 py-2 text-gray-700 hover:bg-gray-100 transition font-bold text-xl">-</button>
+                        <span class="px-6 py-2 font-medium text-center w-16 text-lg">${cartItem.quantity}</span>
+                        <button onclick="updateQuantity(${product.id}, 1)" class="px-4 py-2 text-gray-700 hover:bg-gray-100 transition font-bold text-xl">+</button>
+                    </div>
+                </div>
+            `
+            : `
+                <button onclick="addToCart(${product.id})" class="w-full lg:w-auto bg-gray-900 text-white px-12 py-4 rounded-lg text-lg hover:bg-gray-700 transition">
+                    Добавить в корзину
+                </button>
+            `;
+
+        const productPageContainer = document.getElementById('product-page');
+        productPageContainer.innerHTML = `
+            <div class="flex flex-col md:flex-row gap-12">
+                <div class="md:w-1/2">
+                    <img src="${product.image}" alt="${product.name}" class="w-full rounded-lg shadow-lg">
+                </div>
+                <div class="md:w-1/2">
+                    <a href="#" onclick="event.preventDefault(); showPage('catalog')" class="text-gray-500 hover:text-gray-800 mb-4 inline-block">&larr; Назад в каталог</a>
+                    <h1 class="text-5xl font-serif mb-2">${product.name}</h1>
+                    <p class="text-2xl text-gray-500 mb-6">${product.brand}</p>
+                    <p class="text-4xl font-bold text-gray-900 mb-6">${product.price.toLocaleString('ru-RU')} ₽</p>
+                    <p class="text-lg leading-relaxed mb-8">${product.description}</p>
+                    <div class="h-16 flex items-center">
+                        ${buttonHTML}
+                    </div>
+                </div>
+            </div>
+        `;
+        showPage('product');
+    }
+
+    function renderCart() {
+        const cartContainer = document.getElementById('cart-items-container');
+        if (cart.length === 0) {
+            cartContainer.innerHTML = `
+                <div class="text-center py-16 bg-white rounded-lg shadow-sm">
+                    <h3 class="text-2xl font-semibold mb-4">Ваша корзина пуста</h3>
+                    <p class="text-gray-500 mb-6">Самое время добавить в нее что-нибудь прекрасное.</p>
+                    <button onclick="showPage('catalog')" class="bg-gray-900 text-white px-8 py-3 rounded-lg hover:bg-gray-700 transition">
+                        Перейти в каталог
+                    </button>
+                </div>
+            `;
+            return;
+        }
+
+        const itemsHTML = cart.map(item => `
+            <div class="flex items-center justify-between bg-white p-4 rounded-lg shadow-sm mb-4">
+                <a href="#" onclick="event.preventDefault(); renderProductPage(${item.id})" class="flex items-center gap-4 group">
+                    <img src="${item.image}" alt="${item.name}" class="w-24 h-24 object-cover rounded-md group-hover:scale-105 transition-transform">
+                    <div>
+                        <h4 class="font-semibold text-lg group-hover:underline">${item.name}</h4>
+                        <p class="text-gray-500">${item.brand}</p>
+                        <p class="font-bold mt-2">${item.price.toLocaleString('ru-RU')} ₽</p>
+                    </div>
+                </a>
+                <div class="flex items-center gap-4">
+                    <div class="flex items-center border rounded-lg overflow-hidden">
+                        <button onclick="updateQuantity(${item.id}, -1)" class="px-3 py-1 text-gray-700 hover:bg-gray-100 transition font-bold">-</button>
+                        <span class="px-4 py-1 font-medium text-center w-12">${item.quantity}</span>
+                        <button onclick="updateQuantity(${item.id}, 1)" class="px-3 py-1 text-gray-700 hover:bg-gray-100 transition font-bold">+</button>
+                    </div>
+                    <button onclick="removeFromCart(${item.id})" class="text-gray-400 hover:text-red-500 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        `).join('');
+
+        const totalPrice = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+        cartContainer.innerHTML = `
+            ${itemsHTML}
+            <div class="mt-8 flex justify-between items-center p-6 bg-white rounded-lg shadow-md">
+                <span class="text-2xl font-bold">Итого:</span>
+                <span class="text-2xl font-bold">${totalPrice.toLocaleString('ru-RU')} ₽</span>
+            </div>
+            <div class="mt-6 text-center">
+                <button class="w-full bg-gray-900 text-white px-8 py-4 rounded-lg text-lg hover:bg-gray-700 transition">
+                    Оформить заказ
+                </button>
+            </div>
+        `;
+    }
+
+    async function init() {
+        try {
+            const [productsResponse, cartResponse] = await Promise.all([
+                fetch('api.php?action=getProducts'),
+                fetch('api.php?action=getCart')
+            ]);
+            
+            if (!productsResponse.ok || !cartResponse.ok) {
+                throw new Error('Failed to fetch data from API');
+            }
+
+            products = await productsResponse.json();
+            cart = await cartResponse.json();
+
+            updateUI();
+        } catch (error) {
+            console.error('Initialization failed:', error);
+            document.querySelector('main').innerHTML = '<p class="text-center text-red-500">Не удалось загрузить данные. Пожалуйста, попробуйте обновить страницу.</p>';
+        }
+    }
+
+    window.onload = init;
+</script>
+
+</body>
+</html>
